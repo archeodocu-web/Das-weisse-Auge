@@ -37,27 +37,4 @@ Kompendien werden vollständig mit `CompendiumCollection.getDocuments()` gelesen
 Keine Regeltexte oder Wiki-Artikel werden mitgeliefert. Wiki Aventurica wird nur live abgefragt. Lizenz- und Quellenbedingungen sind vor einer Veröffentlichung zu prüfen:
 https://de.wiki-aventurica.de/wiki/Wiki_Aventurica:Lizenzbestimmungen
 
-
-## Fehlerbehebung Tastenkürzel in 0.2.1
-Die Keybinding-Registrierung wurde in den Foundry-`init`-Hook verschoben. Die Browser-Konsole der Version 0.2.0 zeigte, dass Foundry eine Registrierung nach `init` ausdrücklich zurückweist. Das Standardkürzel ist jetzt `Alt+Shift+K`; es kann jederzeit über die Foundry-Steuerung angepasst werden.
-
-
-## Version 0.2.2 – Tastenauswahl direkt in den Modul-Einstellungen
-- Die allgemeine Foundry-Keybinding-Registrierung wurde entfernt.
-- Unter Einstellungen → Modul-Einstellungen gibt es jetzt „Tastenkombination einstellen“.
-- Dort kann man auf „Tastenkombination aufnehmen“ klicken und die gewünschte Taste oder Kombination direkt drücken.
-- Die Auswahl wird als Client-Einstellung gespeichert, also individuell je Benutzer/Browser.
-- Escape bricht eine laufende Aufnahme ab; ein Standard-Reset ist vorhanden.
-- Das Suchfenster öffnet sich über einen eigenen Tastatur-Listener. Eingabefelder und editierbare Bereiche werden ignoriert.
-
-
-## Version 0.2.4 – Fix für das Einstellungsfenster
-Das Tastenkürzel-Untermenü war in V14 nicht anklickbar, weil der `ApplicationV2`-Untertyp zwar `_renderHTML`, aber nicht `_replaceHTML` implementiert hatte. Version 0.2.4 ergänzt `_replaceHTML`, das das erzeugte Einstellungsfenster in den Application-Content einsetzt.
-
-
-## Version 0.2.4 – Foundry-native result opening and branding
-- New silver-and-blue plaque logo; the Discord mark is not part of this visual identity.
-- Local result titles are buttons, not anchors. Clicking them resolves the Foundry UUID and opens the document sheet inside the current Foundry workspace; it does not call `window.open`.
-- External Wiki Aventurica article links open the corresponding Wiki article in a separate browser tab.
-- The MediaWiki API URL now uses Wiki Aventurica's `/de/api.php` endpoint (instead of `/api.php`). A CORS/API failure displays a direct Wiki search-page link as fallback.
-- Removed the premature ApplicationV2 `bringToFront()` call; the window is rendered and awaited normally.
+<img width="3440" height="1440" alt="grafik" src="https://github.com/user-attachments/assets/d3f2f94c-286b-45a6-a007-1f01692797fc" />
