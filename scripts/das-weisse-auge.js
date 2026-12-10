@@ -60,98 +60,207 @@ class WhiteEyeSearchIndex {
   constructor(onProgress) {
     this.onProgress = onProgress;
     this.docs = [];
+    this.wordIndex = new Map();
+    this.vocabulary = [];
     this.ready = false;
     this.buildPromise = null;
     this.packErrors = [];
     this.lastBuilt = null;
+    this.statusMessage = "Suchindex wurde noch nicht aufgebaut.";
+    this.generation = 0;
   }
 
   progress(message) {
+    this.statusMessage = message;
     this.onProgress?.(message);
   }
 
   async build(force=false) {
+    // Searches wait for an active startup build instead of starting a second one.
+    if (this.buildPromise) {
+      if (!force) return this.buildPromise;
+      try { await this.buildPromise; } catch { /* A manual refresh is allowed to retry. */ }
+    }
     if (this.ready && !force) return this.docs;
-    if (this.buildPromise && !force) return this.buildPromise;
-    this.buildPromise = this._build();
-    try { return await this.buildPromise; }
-    finally { this.buildPromise = null; }
+
+    // If documents change while a build is running, repeat the build once the
+    // current pass finishes so no partially stale index is marked as ready.
+    const task = (async () => {
+      let result;
+      let builtGeneration;
+      do {
+        builtGeneration = this.generation;
+        result = await this._build(builtGeneration);
+      } while (builtGeneration !== this.generation);
+      return result;
+    })();
+    this.buildPromise = task;
+    try {
+      return await task;
+    } finally {
+      if (this.buildPromise === task) this.buildPromise = null;
+    }
   }
 
-  async _build() {
+  async _build(generation) {
     this.docs = [];
+    this.wordIndex = new Map();
+    this.vocabulary = [];
     this.packErrors = [];
+    this.ready = false;
+
     const add = (doc, source, packName="") => {
       if (!canRead(doc)) return;
       const body = extractText(doc);
       const name = doc.name || "Unbenannt";
-      this.docs.push({
+      const haystack = `${name} ${body}`.toLocaleLowerCase("de");
+      const entry = {
         name,
         type: doc.documentName || doc.constructor?.metadata?.name || "Dokument",
         source,
         pack: packName,
         uuid: doc.uuid || null,
         body,
-        haystack: `${name} ${body}`.toLocaleLowerCase("de")
-      });
+        haystack
+      };
+      const docId = this.docs.length;
+      this.docs.push(entry);
+
+      // Store each word once per document. Query-time lookup can then skip
+      // almost all documents while still supporting partial-word searches.
+      const words = new Set(haystack.match(/[\p{L}\p{N}]+/gu) ?? []);
+      for (const word of words) {
+        let postings = this.wordIndex.get(word);
+        if (!postings) this.wordIndex.set(word, postings = []);
+        postings.push(docId);
+      }
     };
 
     const worldCollections = [
       ["actors", "Akteure"], ["items", "Gegenstände"], ["journal", "Journale"],
       ["tables", "Würfeltabellen"], ["scenes", "Szenen"], ["macros", "Makros"]
     ];
+    let processedSinceYield = 0;
+    const addAndYield = async (doc, source, packName="") => {
+      add(doc, source, packName);
+      processedSinceYield++;
+      if (processedSinceYield >= 250) {
+        processedSinceYield = 0;
+        this.progress(`Indexiere Dokumente … ${this.docs.length} Einträge`);
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+    };
+
+    this.progress("Indexiere Weltdokumente …");
     for (const [key,label] of worldCollections) {
       const collection = game[key];
-      for (const doc of collection?.contents ?? []) add(doc, `Welt · ${label}`);
+      for (const doc of collection?.contents ?? []) await addAndYield(doc, `Welt · ${label}`);
     }
 
     const packs = Array.from(game.packs ?? []).filter(pack => pack.visible);
-    let completed = 0;
-    this.progress(`Durchsuche ${packs.length} zugängliche Kompendien …`);
+    const batchSize = 3;
+    this.progress(`Lese ${packs.length} zugängliche Kompendien …`);
 
-    for (const pack of packs) {
-      completed++;
-      this.progress(`Kompendien werden gelesen: ${completed}/${packs.length} · ${pack.metadata?.label || pack.collection}`);
-      try {
-        // V14 CompendiumCollection#getDocuments loads full documents, not just index metadata.
-        const documents = await pack.getDocuments();
-        for (const doc of documents) add(doc, "Kompendium", pack.metadata?.label || pack.collection);
-      } catch (error) {
-        this.packErrors.push(`${pack.collection}: ${error.message}`);
-        console.warn(`${MODULE_ID} | Kompendium nicht lesbar: ${pack.collection}`, error);
+    // Load a few packs at a time: faster than serial loading without launching
+    // an unbounded number of large compendium reads at once.
+    for (let offset = 0; offset < packs.length; offset += batchSize) {
+      const batch = packs.slice(offset, offset + batchSize);
+      const loaded = await Promise.all(batch.map(async pack => {
+        try {
+          return { pack, documents: await pack.getDocuments() };
+        } catch (error) {
+          this.packErrors.push(`${pack.collection}: ${error.message}`);
+          console.warn(`${MODULE_ID} | Kompendium nicht lesbar: ${pack.collection}`, error);
+          return { pack, documents: [] };
+        }
+      }));
+
+      for (const { pack, documents } of loaded) {
+        const packName = pack.metadata?.label || pack.collection;
+        for (const doc of documents) await addAndYield(doc, "Kompendium", packName);
       }
+
+      const completed = Math.min(offset + batch.length, packs.length);
+      this.progress(`Kompendien indexiert: ${completed}/${packs.length} · ${this.docs.length} Einträge`);
+      // Yield to the browser between batches so the Foundry interface remains responsive.
+      await new Promise(resolve => setTimeout(resolve, 0));
     }
 
+    if (generation !== this.generation) return this.docs;
+
+    this.vocabulary = Array.from(this.wordIndex.keys());
     this.ready = true;
     this.lastBuilt = Date.now();
     this.progress(`Index bereit: ${this.docs.length} Einträge aus Welt und Kompendien.`);
     return this.docs;
   }
 
+  countOccurrences(text, term) {
+    let count = 0;
+    let position = 0;
+    while ((position = text.indexOf(term, position)) !== -1) {
+      count++;
+      position += term.length;
+    }
+    return count;
+  }
+
   async search(query) {
     await this.build();
     const terms = query.toLocaleLowerCase("de").trim().split(/\s+/).filter(Boolean);
     if (!terms.length) return [];
+
+    // Find candidate documents through the inverted word index. Searching for
+    // a substring inside a word is supported; short or punctuated terms fall
+    // back to a full scan to preserve the original search behaviour.
+    const candidateSets = terms.map(term => {
+      if (term.length < 3 || !/^[\p{L}\p{N}]+$/u.test(term)) return null;
+      const matches = new Set();
+      for (const word of this.vocabulary) {
+        if (!word.includes(term)) continue;
+        for (const docId of this.wordIndex.get(word) ?? []) matches.add(docId);
+      }
+      return matches;
+    }).filter(set => set !== null);
+
+    let candidateIds;
+    if (candidateSets.length) {
+      candidateSets.sort((a, b) => a.size - b.size);
+      const smallest = candidateSets[0];
+      candidateIds = [];
+      for (const docId of smallest) {
+        if (candidateSets.every(set => set.has(docId))) candidateIds.push(docId);
+      }
+    } else {
+      candidateIds = this.docs.map((_, docId) => docId);
+    }
+
+    const phrase = terms.join(" ");
     const hits = [];
-    for (const doc of this.docs) {
+    for (const docId of candidateIds) {
+      const doc = this.docs[docId];
       if (!terms.every(term => doc.haystack.includes(term))) continue;
       const name = doc.name.toLocaleLowerCase("de");
-      let score = name === terms.join(" ") ? 100 : 0;
-      if (name.startsWith(terms.join(" "))) score += 35;
-      if (name.includes(terms.join(" "))) score += 20;
-      score += terms.reduce((n,t) => n + (doc.haystack.split(t).length-1), 0);
-      hits.push({...doc, score});
+      let score = name === phrase ? 100 : 0;
+      if (name.startsWith(phrase)) score += 35;
+      if (name.includes(phrase)) score += 20;
+      score += terms.reduce((total, term) => total + this.countOccurrences(doc.haystack, term), 0);
+      hits.push({ ...doc, score });
     }
-    return hits.sort((a,b)=>b.score-a.score).slice(0,MAX_RESULTS);
+
+    return hits.sort((a, b) => b.score - a.score).slice(0, MAX_RESULTS);
   }
 
   invalidate() {
+    this.generation++;
     this.ready = false;
     this.docs = [];
+    this.wordIndex = new Map();
+    this.vocabulary = [];
     this.packErrors = [];
+    this.progress("Suchindex veraltet – wird beim nächsten Suchlauf neu aufgebaut.");
   }
 }
-
 async function searchWiki(query) {
   const url = new URL(WIKI_API);
   url.search = new URLSearchParams({
@@ -204,6 +313,7 @@ class WhiteEyeApplication extends foundry.applications.api.HandlebarsApplication
     input?.focus();
 
     const setStatus = message => { if (status) status.textContent = message; };
+    setStatus(index?.statusMessage || "Gib einen Suchbegriff ein.");
     const drawLocal = (hits) => {
       if (!hits.length) return `<p class="dwa-empty">Keine lokalen Treffer.</p>`;
       return hits.map(hit => `
@@ -500,12 +610,26 @@ Hooks.once("ready", () => {
     openWhiteEye();
   }, true);
 
-  Hooks.on("createActor", () => index.invalidate());
-  Hooks.on("updateActor", () => index.invalidate());
-  Hooks.on("createItem", () => index.invalidate());
-  Hooks.on("updateItem", () => index.invalidate());
-  Hooks.on("createJournalEntry", () => index.invalidate());
-  Hooks.on("updateJournalEntry", () => index.invalidate());
-  Hooks.on("updateCompendium", () => index.invalidate());
-  console.info(`${MODULE_ID} | V14 bereit. Tastenkombination im Spiel unter Einstellungen > Modul-Einstellungen > Das Weiße Auge festlegen.`);
+  // Build once as soon as the world is ready. The window and the first search
+  // can open while this runs; search() will await this same build promise.
+  index.build().catch(error => {
+    console.error(`${MODULE_ID} | Initialer Suchindex konnte nicht aufgebaut werden`, error);
+    ui.notifications?.warn("Das Weiße Auge konnte den Suchindex nicht vollständig aufbauen. Bitte Konsole prüfen oder den Index im Suchfenster aktualisieren.");
+  });
+
+  const invalidateHooks = [
+    "createActor", "updateActor", "deleteActor",
+    "createItem", "updateItem", "deleteItem",
+    "createJournalEntry", "updateJournalEntry", "deleteJournalEntry",
+    "createJournalEntryPage", "updateJournalEntryPage", "deleteJournalEntryPage",
+    "createRollTable", "updateRollTable", "deleteRollTable",
+    "createScene", "updateScene", "deleteScene",
+    "createMacro", "updateMacro", "deleteMacro",
+    "createCompendium", "updateCompendium", "deleteCompendium",
+    "createCompendiumDocument", "updateCompendiumDocument", "deleteCompendiumDocument"
+  ];
+  for (const hookName of invalidateHooks) {
+    Hooks.on(hookName, () => index.invalidate());
+  }
+  console.info(`${MODULE_ID} | V14 bereit. Suchindex wird im Hintergrund aufgebaut. Tastenkombination im Spiel unter Einstellungen > Modul-Einstellungen > Das Weiße Auge festlegen.`);
 });
