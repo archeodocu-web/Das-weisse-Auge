@@ -1,0 +1,22 @@
+{
+  "id": "das-weisse-auge",
+  "title": "Das Weiße Auge",
+  "description": "Kompaktes Suchfenster für Foundry VTT V14: Weltdokumente, alle zugänglichen Kompendien und Wiki Aventurica.",
+  "version": "0.2.4",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14"
+  },
+  "authors": [
+    {
+      "name": "Das Weiße Auge"
+    }
+  ],
+  "esmodules": [
+    "scripts/das-weisse-auge.js"
+  ],
+  "styles": [
+    "styles/das-weisse-auge.css"
+  ],
+  "socket": false
+}
