@@ -37,4 +37,5 @@ Kompendien werden vollständig mit `CompendiumCollection.getDocuments()` gelesen
 Keine Regeltexte oder Wiki-Artikel werden mitgeliefert. Wiki Aventurica wird nur live abgefragt. Lizenz- und Quellenbedingungen sind vor einer Veröffentlichung zu prüfen:
 https://de.wiki-aventurica.de/wiki/Wiki_Aventurica:Lizenzbestimmungen
 
-<img width="3440" height="1440" alt="grafik" src="https://github.com/user-attachments/assets/d3f2f94c-286b-45a6-a007-1f01692797fc" />
+<img width="3440" height="1440" alt="grafik" src="https://github.com/user-attachments/assets/97cdd058-b246-48a2-afcb-6a68db18d889" />
+
