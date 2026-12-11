@@ -3,6 +3,7 @@
     <img src="modules/das-weisse-auge/assets/das-weisse-auge-logo.png" alt="Das Weiße Auge" />
     <div class="dwa-brand-caption">Aventurische Wissenssuche</div>
   </header>
+
   <form class="dwa-form">
     <div class="dwa-searchline">
       <i class="fa-solid fa-magnifying-glass"></i>
@@ -10,11 +11,40 @@
       <button type="submit" title="Suchen"><i class="fa-solid fa-arrow-right"></i></button>
     </div>
     <div class="dwa-options">
-      <label><input class="dwa-wiki-toggle" type="checkbox" checked /> Wiki Aventurica einbeziehen</label>
-      <button type="button" class="dwa-refresh" title="Foundry-Suchindex aktualisieren"><i class="fa-solid fa-rotate"></i> Index aktualisieren</button>
+      <label title="Aktiviere oder deaktiviere die Suche in Wiki Aventurica.">
+        <input class="dwa-wiki-toggle" type="checkbox" checked />
+        Wiki Aventurica mitsuchen
+      </label>
     </div>
   </form>
-  <div class="dwa-status">Gib einen Suchbegriff ein.</div>
-  <div class="dwa-output" aria-live="polite"></div>
-  <footer>Lokale Foundry-Inhalte und externe Wiki-Treffer in einer Suche.</footer>
+
+  <div class="dwa-status" role="status" aria-live="polite">Gib einen Suchbegriff ein.</div>
+
+  <nav class="dwa-tabs" role="tablist" aria-label="Suchbereiche">
+    <button type="button" class="dwa-tab is-active" id="dwa-tab-foundry" role="tab"
+            aria-selected="true" aria-controls="dwa-panel-foundry" data-dwa-tab="foundry">
+      <span>Foundry</span><span class="dwa-tab-count"></span>
+    </button>
+    <button type="button" class="dwa-tab" id="dwa-tab-external" role="tab"
+            aria-selected="false" aria-controls="dwa-panel-external" data-dwa-tab="external" tabindex="-1">
+      <span>Externe Verweise</span><span class="dwa-tab-count"></span>
+    </button>
+  </nav>
+
+  <div class="dwa-tab-panels">
+    <section class="dwa-tab-panel is-active" id="dwa-panel-foundry" role="tabpanel"
+             aria-labelledby="dwa-tab-foundry" data-dwa-panel="foundry">
+      <div class="dwa-output dwa-output-foundry">
+        <p class="dwa-empty">Die Foundry-Suche durchsucht Weltdokumente und zugängliche Kompendien.</p>
+      </div>
+    </section>
+    <section class="dwa-tab-panel" id="dwa-panel-external" role="tabpanel"
+             aria-labelledby="dwa-tab-external" data-dwa-panel="external" hidden>
+      <div class="dwa-output dwa-output-external">
+        <p class="dwa-empty">Hier erscheinen die externen Treffer aus Wiki Aventurica.</p>
+      </div>
+    </section>
+  </div>
+
+  <footer>Foundry-interne Suche und externe Wiki-Verweise in getrennten Reitern.</footer>
 </div>
